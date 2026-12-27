@@ -33,21 +33,54 @@ function setClip(blob, name) {
   $("status").textContent = "Audio ready.";
 }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) setClip(f, f.name); };
+const mic = document.createElement("select");
+const clean = document.createElement("label");
+clean.innerHTML = '<input type="checkbox" checked> Browser noise clean-up';
+const meter = document.createElement("meter");
+meter.max = 1; meter.style.width = "100%";
+$("rec").before(mic, document.createElement("br"), clean, document.createElement("br"));
+$("rec").after(meter);
+async function listMics() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  const chosen = mic.value;
+  mic.replaceChildren(...all.filter(d => d.kind === "audioinput")
+    .map((d, i) => new Option(d.label || "Microphone " + (i + 1), d.deviceId)));
+  if (chosen) mic.value = chosen;
+}
+listMics();
 $("rec").onclick = async () => {
   if (recorder && recorder.state === "recording") return recorder.stop();
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+    const on = clean.firstChild.checked;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: mic.value ? { exact: mic.value } : undefined,
+      channelCount: 1, echoCancellation: on, noiseSuppression: on, autoGainControl: true } });
+    listMics();
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    let peak = 0;
+    const draw = setInterval(() => {
+      analyser.getFloatTimeDomainData(data);
+      meter.value = Math.max(...data.map(Math.abs));
+      peak = Math.max(peak, meter.value);
+    }, 100);
     const parts = [];
     recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
     recorder.ondataavailable = e => parts.push(e.data);
     const timer = setTimeout(() => recorder.state === "recording" && recorder.stop(), 30000);
     recorder.onstop = () => {
       clearTimeout(timer);
+      clearInterval(draw);
+      ctx.close();
       stream.getTracks().forEach(t => t.stop());
       setClip(new Blob(parts, { type: recorder.mimeType }), "recording");
+      if (peak < 0.1) $("status").textContent = "Very quiet recording. Check the microphone and try again.";
       $("rec").textContent = "Start recording";
     };
     recorder.start();
+    $("status").textContent = "Recording… speak now.";
     $("rec").textContent = "Stop recording";
   } catch { $("status").textContent = "Microphone not available. Upload a file instead."; }
 };
