@@ -42,9 +42,7 @@ def read_audio(upload):
     if len(wave) < 4000:
         raise HTTPException(400, "The audio is too short.")
     wave = wave[: 30 * 16000]
-    wave = wave - wave.mean()
-    return wave * min(0.9 / max(abs(wave).max(), 1e-6), 20.0)  # first 30 seconds
-
+    return wave 
 
 @app.get("/")
 def home():
