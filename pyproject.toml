@@ -1,0 +1,19 @@
+[project]
+name = "arabic-asr-vercel"
+version = "1.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi",
+  "python-multipart",
+  "torch @ https://download.pytorch.org/whl/cpu/torch-2.5.1%2Bcpu-cp312-cp312-linux_x86_64.whl",
+  "transformers==4.46.3",
+  "accelerate",
+  "huggingface_hub<1.0",
+  "sentencepiece",
+  "librosa",
+  "faster-whisper==1.1.1",
+  "av==14.2.0",
+]
+
+[tool.vercel.scripts]
+build = "python build.py"

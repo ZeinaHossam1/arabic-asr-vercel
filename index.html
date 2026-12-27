@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arabic Speech Recognition</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f6f5f0;color:#14213d;max-width:640px;margin:auto;padding:24px}
+.card{background:#fff;border-radius:14px;padding:20px;margin:16px 0}
+button,select,input{font-size:1rem;padding:10px;margin:6px 0;max-width:100%}
+button{background:#14213d;color:#fff;border:0;border-radius:8px;cursor:pointer}
+button:disabled{opacity:.5}
+#out{direction:rtl;text-align:right;font-size:1.4rem;line-height:1.8}
+audio{width:100%}
+</style>
+<h1>Arabic Speech Recognition</h1>
+<p>Record or upload Arabic audio (first 30 seconds, up to 4 MB).</p>
+<div class="card">
+  <label>Model <select id="model"><option value="artst">ArTST</option><option value="whisper">Whisper small (compressed)</option></select></label><br>
+  <button id="rec">Start recording</button><br>
+  <input type="file" id="file" accept="audio/*"><br>
+  <audio id="player" controls hidden></audio>
+  <button id="go" disabled>Transcribe</button>
+</div>
+<div class="card"><p id="status">No audio yet.</p><p id="out"></p><ul id="alts" dir="rtl"></ul></div>
+<script>
+const $ = id => document.getElementById(id);
+let clip = null, recorder = null;
+function setClip(blob, name) {
+  clip = { blob, name };
+  $("player").src = URL.createObjectURL(blob);
+  $("player").hidden = false;
+  $("go").disabled = false;
+  $("status").textContent = "Audio ready.";
+}
+$("file").onchange = e => { const f = e.target.files[0]; if (f) setClip(f, f.name); };
+$("rec").onclick = async () => {
+  if (recorder && recorder.state === "recording") return recorder.stop();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const parts = [];
+    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 64000 });
+    recorder.ondataavailable = e => parts.push(e.data);
+    const timer = setTimeout(() => recorder.state === "recording" && recorder.stop(), 30000);
+    recorder.onstop = () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach(t => t.stop());
+      setClip(new Blob(parts, { type: recorder.mimeType }), "recording");
+      $("rec").textContent = "Start recording";
+    };
+    recorder.start();
+    $("rec").textContent = "Stop recording";
+  } catch { $("status").textContent = "Microphone not available. Upload a file instead."; }
+};
+$("go").onclick = async () => {
+  if (clip.blob.size > 4000000) return $("status").textContent = "File is larger than 4 MB.";
+  const data = new FormData();
+  data.append("audio", clip.blob, clip.name);
+  $("go").disabled = true;
+  $("out").textContent = ""; $("alts").replaceChildren();
+  $("status").textContent = "Transcribing… the first run can take a few minutes.";
+  try {
+    const res = await fetch("/api/" + $("model").value, { method: "POST", body: data });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || "Server error " + res.status);
+    $("out").textContent = body.text || "(no speech detected)";
+    $("status").textContent = "Confidence: " + Math.round(body.confidence * 100) + "%";
+    for (const t of body.alternatives) { const li = document.createElement("li"); li.textContent = t; $("alts").append(li); }
+  } catch (e) { $("status").textContent = e.message; }
+  $("go").disabled = false;
+};
+</script>
+</html>
