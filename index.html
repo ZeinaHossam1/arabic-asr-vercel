@@ -38,7 +38,7 @@ $("rec").onclick = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
     const parts = [];
-    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 64000 });
+    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128000 });
     recorder.ondataavailable = e => parts.push(e.data);
     const timer = setTimeout(() => recorder.state === "recording" && recorder.stop(), 30000);
     recorder.onstop = () => {
