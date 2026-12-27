@@ -6,7 +6,6 @@ python transcribe.py --model runs/whisper/best --beams 5 audio1.wav audio2.mp3
 import argparse
 import re
 
-import librosa
 import torch
 from transformers import (
     AutoConfig,
