@@ -56,7 +56,9 @@ def whisper(audio: UploadFile = File(...)):
     wave = read_audio(audio)
     with lock:
         segments, _ = get_model("whisper").transcribe(
-            wave, language="ar", beam_size=3, condition_on_previous_text=False
+            wave, language="ar", task="transcribe", beam_size=5,
+            without_timestamps=True, condition_on_previous_text=False,
+            no_repeat_ngram_size=3,
         )
         segments = list(segments)
     text = " ".join(s.text.strip() for s in segments)
