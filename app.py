@@ -54,7 +54,7 @@ def whisper(audio: UploadFile = File(...)):
     wave = read_audio(audio)
     with lock:
         segments, _ = get_model("whisper").transcribe(
-            wave, language="ar", beam_size=3, condition_on_previous_text=False
+            wave, language="ar", beam_size=5, condition_on_previous_text=False
         )
         segments = list(segments)
     text = " ".join(s.text.strip() for s in segments)
@@ -69,7 +69,7 @@ def artst(audio: UploadFile = File(...)):
         model = get_model("artst")
         chunks = [wave[i : i + 15 * 16000] for i in range(0, len(wave), 15 * 16000)]
         chunks = [c for c in chunks if len(c) >= 4000]
-        hyps = model(chunks, beams=3, n_best=3)
+        hyps = model(chunks, beams=5, n_best=3)
     text = " ".join(h[0][0] for h in hyps)
     conf = sum(h[0][1] for h in hyps) / len(hyps)
     others = [h[0] for h in hyps[0][1:]] if len(hyps) == 1 else []
