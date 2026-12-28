@@ -51,17 +51,22 @@ def home():
 
 @app.post("/api/whisper")
 def whisper(audio: UploadFile = File(...)):
+    from faster_whisper.audio import pad_or_trim
+    from faster_whisper.tokenizer import Tokenizer
+
     wave = read_audio(audio)
     with lock:
-        segments, _ = get_model("whisper").transcribe(
-            wave, language="ar", beam_size=5, condition_on_previous_text=False
-        )
-        segments = list(segments)
-    text = " ".join(s.text.strip() for s in segments)
-    conf = math.exp(sum(s.avg_logprob for s in segments) / len(segments)) if segments else 0
-    return {"text": text, "confidence": conf, "alternatives": []}
-
-
+        model = get_model("whisper")
+        tok = Tokenizer(model.hf_tokenizer, True, task="transcribe", language="ar")
+        features = pad_or_trim(model.feature_extractor(wave))
+        prompt = model.get_prompt(tok, [], without_timestamps=True)
+        result = model.model.generate(
+            model.encode(features), [prompt], beam_size=5, num_hypotheses=5,
+            return_scores=True, max_length=224,
+        )[0]
+    texts = [tok.decode([t for t in ids if t < tok.eot]).strip() for ids in result.sequences_ids]
+    return {"text": texts[0], "confidence": math.exp(result.scores[0]), "alternatives": texts[1:]}
+    
 @app.post("/api/artst")
 def artst(audio: UploadFile = File(...)):
     wave = read_audio(audio)
@@ -69,7 +74,7 @@ def artst(audio: UploadFile = File(...)):
         model = get_model("artst")
         chunks = [wave[i : i + 15 * 16000] for i in range(0, len(wave), 15 * 16000)]
         chunks = [c for c in chunks if len(c) >= 4000]
-        hyps = model(chunks, beams=5, n_best=3)
+        hyps = model(chunks, beams=5, n_best=5)
     text = " ".join(h[0][0] for h in hyps)
     conf = sum(h[0][1] for h in hyps) / len(hyps)
     others = [h[0] for h in hyps[0][1:]] if len(hyps) == 1 else []
